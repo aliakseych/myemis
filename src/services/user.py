@@ -3,9 +3,9 @@ import uuid_utils
 
 from src.domain.subject import Subject
 from src.domain.user import User
-from src.interfaces.emis.client import EMISClient
-from src.interfaces.mongodb.repositories.users.repository import UserRepository
-from src.interfaces.vault.client import VaultClient
+from src.infrastructure.emis.client import EMISClient
+from src.infrastructure.mongodb.repositories.users.repository import UserRepository
+from src.infrastructure.vault.client import VaultClient
 
 
 class UserService:
