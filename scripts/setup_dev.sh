@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# Cleaning all prev data
+echo "STARTING CLEANUP SEQUENCE"
+bash ./scripts/clean_dev.sh
+docker compose down -v
+
+# Creating RSA keypair with maximum expiration date
+if [ -f "./vault/certs/vault.key" ]; then
+  echo "* Found certificate key"
+else
+  echo "* Generating the keypair from config"
+  openssl req -x509 -newkey rsa:4096 -sha256 -days 36500 -nodes \
+    -keyout ./vault/certs/vault.key -out ./vault/certs/vault.crt \
+    -subj "/CN=127.0.0.1" \
+    -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
+fi
+
+echo "* Installing all needed python requirements"
+
+pip3 install -r requirements.txt
+
+# Setting up the docker containers
+echo "* Starting docker containers (mongodb, hashicorp vault)"
+docker compose -f docker-compose.dev.yaml up -d
+
+# Initialization
+echo "* Initializing the vault"
+sleep 3 # waiting docker container to start
+# initializing, sealing and unsealing to see that keys work
+cd vault && python3 init.py -c ./certs/vault.crt --seal
+echo "* Sealing and unsealing to see that keys work"
+python3 init.py -c ./certs/vault.crt
