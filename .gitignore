@@ -1,0 +1,19 @@
+.env
+.idea
+.DS_Store
+
+# Python
+
+*.pyc
+.python-version
+
+# Hashicorp Vault security
+
+vault/certs/*
+!vault/certs/.gitignore
+
+vault/file/*
+!vault/file/.gitignore
+
+vault/tokens/*
+!vault/tokens/.gitignore
