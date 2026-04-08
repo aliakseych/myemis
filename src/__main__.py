@@ -12,11 +12,17 @@ parser.add_argument(
 )
 parser.add_argument(
     "--vault_cert", "-c",
-    help="Vault certificate path",
+    help="Vault TLS certificate path",
+    default="./certs/vault.crt",
+)
+parser.add_argument(
+    "--redis_cert", "-r",
+    help="Redis TLS certificate path",
+    default="./certs/redis.crt",
 )
 args = parser.parse_args()
 
 if args.service == "bot":
-    asyncio.run(bot_main.main(settings, args.vault_cert))
+    asyncio.run(bot_main.main(settings, args.vault_cert, args.redis_cert))
 elif args.service == "notifier":
     asyncio.run(notifier_main.main(settings, args.vault_cert))

@@ -9,7 +9,8 @@ read -p "(?) This is a destructive actions, you know? (Y/N) " confirm3
 if [[ "$confirm1" == [Yy]* && "$confirm2" == [Yy]* && "$confirm3" == [Yy]* ]]; then
 
   echo "* Cleaning the certs"
-  rm ./vault/certs/vault.key ./vault/certs/vault.crt
+  rm ./certs/redis/*.key ./certs/redis/*.crt
+  rm ./certs/vault/*.key ./certs/vault/*.crt
 
   echo "* Cleaning the keys"
   rm ./vault/tokens/*.key

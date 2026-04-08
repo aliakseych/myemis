@@ -4,6 +4,7 @@ import uuid_utils
 from src.domain.subject import Subject
 from src.domain.user import User
 from src.infrastructure.emis.client import EMISClient
+from src.infrastructure.emis.exceptions import EMISAuthError
 from src.infrastructure.mongodb.repositories.users.repository import UserRepository
 from src.infrastructure.vault.client import VaultClient
 
@@ -27,63 +28,59 @@ class UserService:
         if data:
             try:
                 user = User(**data)
-            except:
+            except Exception:
                 pass
 
         return user
 
-    async def get_user_subjects(self, login: str, password: str) -> list[Subject]:
-        """Get lessons of a user."""
-        access_token = await self.emis_client.login(login=login, password=password)
-
-        return await self.emis_client.get_subjects(
-            access_token=access_token
-        )
-
-    async def verify_credentials(self, login: str, password: str) -> bool:
-        """Verifying the user in EMIS by credentials."""
+    async def verify_and_get_subjects(
+            self, login: str, password: str
+    ) -> tuple[str, list[Subject]] | tuple[None, None]:
+        """Login to EMIS once, return (access_token, subjects) or (None, None) on failure."""
 
         try:
-            await self.emis_client.login(login=login, password=password)
-            return True
-        except:
-            return False
+            access_token = await self.emis_client.login(login=login, password=password)
+            subjects = await self.emis_client.get_subjects(access_token=access_token)
+            return access_token, subjects
+        except Exception:
+            return None, None
 
     async def create_user(
             self,
             telegram_id: int,
             login: str,
-            password: str,
+            password_enc: str,
+            access_token: str,
             min_gpa: float = 4.3,
             min_mark: int = 4,
             subjects_of_interest: list[int] = None
     ) -> str:
         """Creating new user."""
-        login_hash = hashlib.sha256(login.encode('utf-8')).hexdigest()
+
+        login_hash = hashlib.sha256(login.encode("utf-8")).hexdigest()
+        vault_path = f"users/{login_hash}"
         user_id = str(uuid_utils.uuid7())
 
-        # Creating secret in the vault
-        access_token = await self.emis_client.login(login=login, password=password)
-        vault_secret = {
-            "login": login,
-            "password": password,
-            "access_token": access_token
-        }
+        # Storing encrypted credentials in Vault
         self.vault_client.create_secret(
-            path=login_hash, secret=vault_secret
+            path=vault_path,
+            secret={
+                "login": login,
+                "password_enc": password_enc,
+                "access_token": access_token,
+            }
         )
 
         if subjects_of_interest is None:
             subjects_of_interest = []
 
-        # Creating the user in the database
         subjects = await self.emis_client.get_subjects_with_marks(
             access_token=access_token,
             subjects_ids=subjects_of_interest
         )
         user = User(
             id=user_id,
-            emis_login_hash=login_hash,
+            emis_login_hash=login_hash,  # stored as raw hash; vault_path = users/{hash}
             telegram_id=telegram_id,
             subjects=subjects,
             subjects_of_interest=subjects_of_interest,
@@ -96,15 +93,17 @@ class UserService:
 
     async def delete_user(self, telegram_id: int) -> None:
         """Deleting user from database and Vault."""
+
         user = await self.get_user_by_telegram_id(telegram_id)
         if user:
-            self.vault_client.delete_secret(path=user.emis_login_hash)
+            self.vault_client.delete_secret(path=f"users/{user.emis_login_hash}")
             await self.repository.delete_by_telegram_id(telegram_id)
 
     async def update_subjects_of_interest(
             self, telegram_id: int, subjects_of_interest: list[int]
     ) -> None:
         """Updating the user's subjects of interest."""
+
         user = await self.get_user_by_telegram_id(telegram_id)
         user.subjects_of_interest = subjects_of_interest
         await self.repository.update_by_emis_login_hash(
@@ -112,20 +111,40 @@ class UserService:
             data=user.model_dump(by_alias=True)
         )
 
+    async def _with_fresh_token(self, user: User, call):
+        """Execute an EMIS API call with the stored token.
+
+        If the call fails (e.g. token expired), decrypts the stored password,
+        re-authenticates, updates the token in Vault, and retries once.
+        """
+
+        vault_path = f"users/{user.emis_login_hash}"
+        vault_secret = self.vault_client.get_secret(path=vault_path)
+
+        try:
+            return await call(vault_secret["access_token"])
+        except EMISAuthError:
+            password = self.vault_client.decrypt_password(vault_secret["password_enc"])
+            access_token = await self.emis_client.login(
+                login=vault_secret["login"], password=password
+            )
+            vault_secret["access_token"] = access_token
+            self.vault_client.create_secret(path=vault_path, secret=vault_secret)
+            return await call(access_token)
+
     async def get_user_new_marks(self, telegram_id: int) -> list[Subject]:
         """Getting only the new marks of user and updating the database."""
 
-        # getting the user
         user = await self.get_user_by_telegram_id(telegram_id=telegram_id)
-        vault_secret = self.vault_client.get_secret(path=user.emis_login_hash)
-        access_token = vault_secret.get("access_token")
 
-        # updating the subjects
-        new_subjects: dict[str, Subject] = \
-            await self.emis_client.get_subjects_with_marks(
-                access_token=access_token,
+        new_subjects: dict[str, Subject] = await self._with_fresh_token(
+            user,
+            lambda token: self.emis_client.get_subjects_with_marks(
+                access_token=token,
                 subjects_ids=user.subjects_of_interest
             )
+        )
+
         new_data: list[Subject] = []
 
         for subj_id, fresh_subject in new_subjects.items():
@@ -158,7 +177,6 @@ class UserService:
                 if fresh_total != old_total and fresh_total is not None:
                     delta_ratings[sem] = fresh_total
 
-            # If this subject has updates, store the delta
             if delta_marks or delta_ratings:
                 new_data.append(Subject(
                     subject_id=fresh_subject.subject_id,
@@ -167,9 +185,7 @@ class UserService:
                     semesters_ratings=delta_ratings
                 ))
 
-        # 4. Update the DB state if any changes were found
         if new_data:
-            # Directly assign the dict
             user.subjects = new_subjects
             await self.repository.update_by_emis_login_hash(
                 emis_login_hash=user.emis_login_hash,

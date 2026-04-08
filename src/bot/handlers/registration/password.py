@@ -14,42 +14,45 @@ async def password(message: Message, state: FSMContext, user_service: UserServic
     student_password = message.text
     login_id = await state.get_value("login_id")
 
-    is_valid = await user_service.verify_credentials(
-        login=login_id, password=student_password)
+    access_token, subjects = await user_service.verify_and_get_subjects(
+        login=login_id, password=student_password
+    )
 
-    if not is_valid:
-        text = ("Sorry! Your password isn't valid!\n\nPlease, input your password "
-                "again, or use /back to input login again")
-        await message.answer(text)
+    if access_token is None:
+        await message.answer(
+            "Sorry! Your password isn't valid!\n\nPlease, input your password "
+            "again, or use /back to input login again"
+        )
         return
 
-    subjects = await user_service.get_user_subjects(login=login_id,
-                                                    password=student_password)
+    # Encrypt password via Vault Transit before touching FSM — plaintext never hits Redis
+    password_enc = user_service.vault_client.encrypt_password(student_password)
 
-    # updating state data
-    await state.update_data(student_password=student_password, chosen_subjects=[],
-                            subjects=[
-                                subject.model_dump(mode="json") for subject in subjects
-                            ])
+    await state.update_data(
+        password_enc=password_enc,
+        access_token=access_token,
+        chosen_subjects=[],
+        subjects=[subject.model_dump(mode="json") for subject in subjects]
+    )
     await state.set_state(RegistrationStates.choose_lessons)
 
-    # trying deleting login and password messages
-    # login
+    # Trying to delete login and password messages from chat history
     login_message_id = await state.get_value("login_message_id")
     try:
         await message.bot.delete_message(chat_id=message.chat.id,
                                          message_id=int(login_message_id))
-    except:
+    except Exception:
         pass
-    # password
     try:
         await message.bot.delete_message(chat_id=message.chat.id,
                                          message_id=message.message_id)
-    except:
+    except Exception:
         pass
 
     keyboard = subjects_selector.create(subjects=subjects, chosen_subjects=[])
-    text = ("Thanks! I've deleted the login and password in our chat history - for "
-            "your security and anonymity\n\nNow, please select subjects, you want to "
-            "receive notifications for - you can always change it in the settings")
-    await message.answer(text, reply_markup=keyboard)
+    await message.answer(
+        "Thanks! I've deleted the login and password in our chat history - for "
+        "your security and anonymity\n\nNow, please select subjects, you want to "
+        "receive notifications for - you can always change it in the settings",
+        reply_markup=keyboard
+    )

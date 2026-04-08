@@ -10,13 +10,15 @@ from src.bot.states.registration_states import SettingsStates
 from src.services.user import UserService
 
 
-@router.callback_query(SettingsAction.filter(F.action == "change_subjects"), StateFilter(None))
+@router.callback_query(SettingsAction.filter(F.action == "change_subjects"),
+                       StateFilter(None))
 async def change_subjects_start(callback: CallbackQuery, state: FSMContext,
                                 user_service: UserService):
     """Show subject selector."""
 
     user = await user_service.get_user_by_telegram_id(callback.from_user.id)
-    vault_secret = user_service.vault_client.get_secret(path=user.emis_login_hash)
+    vault_secret = user_service.vault_client.get_secret(
+        path="users/"+user.emis_login_hash)
     subjects = await user_service.emis_client.get_subjects(
         access_token=vault_secret.get("access_token")
     )
@@ -31,4 +33,5 @@ async def change_subjects_start(callback: CallbackQuery, state: FSMContext,
         subjects=subjects,
         chosen_subjects=user.subjects_of_interest
     )
-    await callback.message.edit_text("📚 Select subjects of interest:", reply_markup=keyboard)
+    await callback.message.edit_text("📚 Select subjects of interest:",
+                                     reply_markup=keyboard)

@@ -9,8 +9,9 @@
 
 # Hashicorp Vault security
 
-vault/certs/*
-!vault/certs/.gitignore
+certs/*
+!certs/redis/.gitignore
+!certs/vault/.gitignore
 
 vault/file/*
 !vault/file/.gitignore

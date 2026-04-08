@@ -3,6 +3,7 @@ import asyncio
 
 from src.domain.mark import Mark, MarkType
 from src.domain.subject import Subject
+from src.infrastructure.emis.exceptions import EMISAuthError, EMISRequestError
 
 
 class EMISClient:
@@ -99,8 +100,13 @@ class EMISClient:
 
         status, data = await self.request(method="post", url=url, data=creds)
 
+        # unauthorized
+        if status == 401:
+            raise EMISAuthError()
+
+        # for now, none other responses than 200 are expected
         if status != 200:
-            raise Exception("Wrong login or password to EMIS account")
+            raise EMISRequestError(f"Login endpoint returned HTTP {status}.")
 
         access_token: str | None = data.get("result").get("access_token")
 

@@ -15,4 +15,4 @@ export MONGO_URI=mongodb://${MONGO_USERNAME}:${MONGO_PASSWORD}@${MONGO_HOSTS}/${
 docker compose -f docker-compose.dev.yaml up -d
 
 # Starting bot with vault certificate for HTTPS connection
-python3 -m src bot -c ./vault/certs/vault.crt
+python3 -m src bot -c ./certs/vault/vault.crt -r ./certs/redis/redis.crt
