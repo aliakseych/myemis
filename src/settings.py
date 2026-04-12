@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     hc_vault_url: str
     hc_vault_role_id: str
     hc_vault_secret_id: str
+    hc_vault_notifier_role_id: str
+    hc_vault_notifier_secret_id: str
 
     class Config:
         env_file = ".env"

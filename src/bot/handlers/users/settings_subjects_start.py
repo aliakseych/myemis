@@ -18,7 +18,7 @@ async def change_subjects_start(callback: CallbackQuery, state: FSMContext,
 
     user = await user_service.get_user_by_telegram_id(callback.from_user.id)
     vault_secret = user_service.vault_client.get_secret(
-        path="users/"+user.emis_login_hash)
+        path="users/"+user.vault_creds_uuid)
     subjects = await user_service.emis_client.get_subjects(
         access_token=vault_secret.get("access_token")
     )

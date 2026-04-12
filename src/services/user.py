@@ -1,4 +1,3 @@
-import hashlib
 import uuid_utils
 
 from src.domain.subject import Subject
@@ -57,8 +56,8 @@ class UserService:
     ) -> str:
         """Creating new user."""
 
-        login_hash = hashlib.sha256(login.encode("utf-8")).hexdigest()
-        vault_path = f"users/{login_hash}"
+        vault_creds_uuid = str(uuid_utils.uuid7())
+        vault_path = f"users/{vault_creds_uuid}"
         user_id = str(uuid_utils.uuid7())
 
         # Storing encrypted credentials in Vault
@@ -80,7 +79,7 @@ class UserService:
         )
         user = User(
             id=user_id,
-            emis_login_hash=login_hash,  # stored as raw hash; vault_path = users/{hash}
+            vault_creds_uuid=vault_creds_uuid,
             telegram_id=telegram_id,
             subjects=subjects,
             subjects_of_interest=subjects_of_interest,
@@ -96,7 +95,7 @@ class UserService:
 
         user = await self.get_user_by_telegram_id(telegram_id)
         if user:
-            self.vault_client.delete_secret(path=f"users/{user.emis_login_hash}")
+            self.vault_client.delete_secret(path=f"users/{user.vault_creds_uuid}")
             await self.repository.delete_by_telegram_id(telegram_id)
 
     async def update_subjects_of_interest(
@@ -106,8 +105,8 @@ class UserService:
 
         user = await self.get_user_by_telegram_id(telegram_id)
         user.subjects_of_interest = subjects_of_interest
-        await self.repository.update_by_emis_login_hash(
-            emis_login_hash=user.emis_login_hash,
+        await self.repository.update_by_vault_creds_uuid(
+            vault_creds_uuid=user.vault_creds_uuid,
             data=user.model_dump(by_alias=True)
         )
 
@@ -118,7 +117,7 @@ class UserService:
         re-authenticates, updates the token in Vault, and retries once.
         """
 
-        vault_path = f"users/{user.emis_login_hash}"
+        vault_path = f"users/{user.vault_creds_uuid}"
         vault_secret = self.vault_client.get_secret(path=vault_path)
 
         try:
@@ -133,9 +132,17 @@ class UserService:
             return await call(access_token)
 
     async def get_user_new_marks(self, telegram_id: int) -> list[Subject]:
-        """Getting only the new marks of user and updating the database."""
+        """Convenience wrapper for the /update handler - fetches user then delegates."""
 
         user = await self.get_user_by_telegram_id(telegram_id=telegram_id)
+        return await self.get_new_marks_for_user(user)
+
+    async def get_new_marks_for_user(self, user: User) -> list[Subject]:
+        """Getting only the new marks of a user and updating the database.
+
+        Accepts an already-fetched User object to avoid a redundant DB query
+        (used by the notifier which loads all users upfront).
+        """
 
         new_subjects: dict[str, Subject] = await self._with_fresh_token(
             user,
@@ -187,8 +194,8 @@ class UserService:
 
         if new_data:
             user.subjects = new_subjects
-            await self.repository.update_by_emis_login_hash(
-                emis_login_hash=user.emis_login_hash,
+            await self.repository.update_by_vault_creds_uuid(
+                vault_creds_uuid=user.vault_creds_uuid,
                 data=user.model_dump(by_alias=True)
             )
 

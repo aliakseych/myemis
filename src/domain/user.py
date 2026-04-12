@@ -10,7 +10,7 @@ class User(BaseModel):
 
     telegram_id: int
 
-    emis_login_hash: str # hash of login, password is retrieved via Vault
+    vault_creds_uuid: str # random UUIDv7; used as Vault KV path segment
 
     subjects: dict[str, Subject]
 

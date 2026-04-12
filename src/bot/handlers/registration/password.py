@@ -25,7 +25,7 @@ async def password(message: Message, state: FSMContext, user_service: UserServic
         )
         return
 
-    # Encrypt password via Vault Transit before touching FSM — plaintext never hits Redis
+    # Encrypt password with Vault Transit and using this secret afterwards
     password_enc = user_service.vault_client.encrypt_password(student_password)
 
     await state.update_data(
