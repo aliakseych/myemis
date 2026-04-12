@@ -13,8 +13,8 @@ class EMISClient:
             self,
             base_url: str = "https://emis.edu.uz/api/v1/",
             semesters: int = 4,
-            concurrency: int = 3,
-            request_delay: int = 0.5
+            concurrency: int = 20,
+            request_delay: int = 0
     ):
         """Initialize EMIS client."""
 
