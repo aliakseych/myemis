@@ -39,7 +39,7 @@ async def main(settings: Settings, vault_cert: str, redis_cert: str):
     print("Connected to Redis")
 
     # - - - OTHER INTERFACES - - -
-    emis_client = EMISClient(request_delay=0, concurrency=20)
+    emis_client = EMISClient()
     print("Connected to EMIS")
 
     mongo_client = MongoClient(uri=settings.mongo_uri, db_name=settings.mongo_db_name)

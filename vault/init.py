@@ -7,12 +7,10 @@ from hvac import Client
 parser = argparse.ArgumentParser(description="Hashicorp Vault init-er")
 parser.add_argument(
     "--certificate", "-c",
-    required=False,
-    default="./certs/vault.crt"
+    default="./certs/vault/vault.crt"
 )
 parser.add_argument(
     "--seal", "-s",
-    required=False,
     action="store_true"
 )
 args = parser.parse_args()
@@ -81,6 +79,11 @@ elif not is_initialized:
     # Unseal a Vault cluster
     client.sys.submit_unseal_keys(keys)
     print("* Seal status:", client.sys.is_sealed())
+
+    print("\n⚠️ Keep the root token safe - you will need it once to run "
+    "setup_approle.py.")
+    print("After that, revoke it via setup_approle.py. A new root token can only "
+          "be regenerated using the unseal keys.\n")
 
     # Asking user to create a key-value secret engine
     if 'secret/' not in client.sys.list_mounted_secrets_engines():

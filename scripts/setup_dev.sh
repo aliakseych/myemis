@@ -1,12 +1,14 @@
 #!/bin/bash
 
+# Exiting on error
+set -e
+
 # Cleaning all prev data
 echo "STARTING CLEANUP SEQUENCE"
 bash ./scripts/clean_dev.sh
-docker compose down -v
 
 # - - - VAULT CERT - - -
-if [ -f "./certs/vault.key" ]; then
+if [ -f "./certs/vault/vault.key" ]; then
   echo "* Found Vault certificate key"
 else
   echo "* Generating Vault keypair"

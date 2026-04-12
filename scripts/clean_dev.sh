@@ -23,4 +23,5 @@ if [[ "$confirm1" == [Yy]* && "$confirm2" == [Yy]* && "$confirm3" == [Yy]* ]]; t
 
 else
   echo "Canceled"
+  exit 1
 fi

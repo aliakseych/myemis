@@ -13,12 +13,12 @@ parser.add_argument(
 parser.add_argument(
     "--vault_cert", "-c",
     help="Vault TLS certificate path",
-    default="./certs/vault.crt",
+    default="./certs/vault/vault.crt",
 )
 parser.add_argument(
     "--redis_cert", "-r",
     help="Redis TLS certificate path",
-    default="./certs/redis.crt",
+    default="./certs/redis/redis.crt",
 )
 args = parser.parse_args()
 
