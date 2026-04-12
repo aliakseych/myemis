@@ -1,30 +1,22 @@
 import os
+import subprocess
 import argparse
 
 from hvac import Client
 
 
-parser = argparse.ArgumentParser(description="Hashicorp Vault AppRole + Transit setup")
-parser.add_argument(
-    "--certificate", "-c",
-    required=False,
-    default="./certs/vault.crt"
-)
+parser = argparse.ArgumentParser(description="Hashicorp Vault one-time app setup")
+parser.add_argument("--certificate", "-c", default="./certs/vault/vault.crt")
 args = parser.parse_args()
 
-client = Client(
-    url="https://127.0.0.1:8200",
-    verify=args.certificate
-)
-
-# - - - AUTH WITH ROOT TOKEN - - -
+client = Client(url="https://127.0.0.1:8200", verify=args.certificate)
 
 while not client.is_authenticated():
     client.token = input("* Input root token: ")
 
-print("✅ Authenticated as root")
+root_token = client.token
 
-# - - - ENABLE ENGINES - - -
+# - - - ENABLE SECRETS ENGINES - - -
 
 mounted = client.sys.list_mounted_secrets_engines()
 
@@ -36,9 +28,7 @@ else:
 
 if "secret/" not in mounted:
     client.sys.enable_secrets_engine(
-        backend_type="kv",
-        path="secret",
-        options={"version": "2"}
+        backend_type="kv", path="secret", options={"version": "2"}
     )
     print("* Enabled KV v2 secrets engine")
 else:
@@ -46,8 +36,7 @@ else:
 
 # - - - ENABLE APPROLE AUTH - - -
 
-auth_methods = client.sys.list_auth_methods()
-if "approle/" not in auth_methods:
+if "approle/" not in client.sys.list_auth_methods():
     client.sys.enable_auth_method(method_type="approle")
     print("* Enabled AppRole auth method")
 else:
@@ -62,53 +51,6 @@ except Exception:
     client.secrets.transit.create_key(name="user-passwords", key_type="aes256-gcm96")
     print("* Created Transit key 'user-passwords'")
 
-# - - - POLICY - - -
-
-policy = """
-path "secret/data/users/*" {
-  capabilities = ["create", "read", "update", "delete"]
-}
-
-path "secret/metadata/users/*" {
-  capabilities = ["delete"]
-}
-
-path "secret/data/infrastructure/*" {
-  capabilities = ["read"]
-}
-
-path "transit/encrypt/user-passwords" {
-  capabilities = ["update"]
-}
-
-path "transit/decrypt/user-passwords" {
-  capabilities = ["update"]
-}
-
-path "auth/token/renew-self" {
-  capabilities = ["update"]
-}
-"""
-
-client.sys.create_or_update_policy(name="myemis-app", policy=policy)
-print("* Created policy 'myemis-app'")
-
-# - - - APPROLE ROLE - - -
-
-client.auth.approle.create_or_update_approle(
-    role_name="myemis-app",
-    token_policies=["myemis-app"],
-    token_ttl="1h",
-    token_max_ttl="24h",
-)
-print("* Created AppRole 'myemis-app'")
-
-role_id = client.auth.approle.read_role_id(role_name="myemis-app")["data"]["role_id"]
-secret_id = client.auth.approle.generate_secret_id(role_name="myemis-app")["data"]["secret_id"]
-
-print(f"\n* Role ID:   {role_id}")
-print(f"* Secret ID: {secret_id}")
-
 # - - - REDIS PASSWORD IN VAULT - - -
 
 redis_password = input("\n* Enter Redis password to store in Vault: ")
@@ -118,18 +60,19 @@ client.secrets.kv.v2.create_or_update_secret(
 )
 print("* Stored Redis password at secret/data/infrastructure/redis")
 
-# - - - SAVE TO .env LINES - - -
+# - - - APPROLES AND POLICIES (from config files) - - -
 
-save = True if (input("\n* Append role_id and secret_id to ../.env? (default=yes, yes/no): ")
-                in ["yes", "YES", "Y", ""]) else False
+print("\n* Setting up AppRoles from config files...")
+subprocess.run(
+    ["python3", "reinit_approles.py", "-c", args.certificate],
+    cwd=os.path.dirname(__file__),
+)
 
-if save:
-    env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
-    with open(env_path, "a") as f:
-        f.write(f"\nHC_VAULT_ROLE_ID={role_id}\n")
-        f.write(f"HC_VAULT_SECRET_ID={secret_id}\n")
-    print("* Appended to .env")
+# - - - REVOKE ROOT TOKEN - - -
+
+revoke = input("\n* Revoke root token now? This is irreversible. (yes/no): ")
+if revoke in ["yes", "YES", "y"]:
+    client.auth.token.revoke_self()
+    print("* Root token revoked. A new one can only be generated using unseal keys.")
 else:
-    print("\n=== Add to .env ===")
-    print(f"HC_VAULT_ROLE_ID={role_id}")
-    print(f"HC_VAULT_SECRET_ID={secret_id}")
+    print("* Root token kept. Consider revoking it manually when setup is complete.")

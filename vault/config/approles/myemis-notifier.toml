@@ -1,0 +1,25 @@
+# Notifier AppRole — read/update user secrets and decrypt passwords for token refresh.
+# No encrypt permission (registration is bot-only).
+# No infrastructure secrets (notifier needs no Redis).
+# Credentials go into .env as HC_VAULT_NOTIFIER_ROLE_ID and HC_VAULT_NOTIFIER_SECRET_ID.
+
+role_name     = "myemis-notifier"
+env_prefix    = "HC_VAULT_NOTIFIER"
+token_ttl     = "1h"
+token_max_ttl = "24h"
+
+[policy]
+name = "myemis-notifier"
+content = """
+path "secret/data/users/*" {
+  capabilities = ["read", "update"]
+}
+
+path "transit/decrypt/user-passwords" {
+  capabilities = ["update"]
+}
+
+path "auth/token/renew-self" {
+  capabilities = ["update"]
+}
+"""

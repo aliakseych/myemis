@@ -1,0 +1,36 @@
+# Bot AppRole - full access needed for registration (encrypt), subject management,
+# and mark updates.
+# Credentials go into .env as HC_VAULT_ROLE_ID and HC_VAULT_SECRET_ID.
+
+role_name    = "myemis-app"
+env_prefix   = "HC_VAULT"
+token_ttl    = "1h"
+token_max_ttl = "24h"
+
+[policy]
+name = "myemis-app"
+content = """
+path "secret/data/users/*" {
+  capabilities = ["create", "read", "update", "delete"]
+}
+
+path "secret/metadata/users/*" {
+  capabilities = ["delete"]
+}
+
+path "secret/data/infrastructure/*" {
+  capabilities = ["read"]
+}
+
+path "transit/encrypt/user-passwords" {
+  capabilities = ["update"]
+}
+
+path "transit/decrypt/user-passwords" {
+  capabilities = ["update"]
+}
+
+path "auth/token/renew-self" {
+  capabilities = ["update"]
+}
+"""
